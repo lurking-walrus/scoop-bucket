@@ -1,9 +1,9 @@
-# kornsour/scoop-bucket
+# lurking-walrus/scoop-bucket
 
 [Scoop](https://scoop.sh) manifests for [JobiWobi](https://jobiwobi.com).
 
 ```powershell
-scoop bucket add jobiwobi https://github.com/kornsour/scoop-bucket
+scoop bucket add jobiwobi https://github.com/lurking-walrus/scoop-bucket
 scoop install jobiwobi
 jobiwobi login
 ```
