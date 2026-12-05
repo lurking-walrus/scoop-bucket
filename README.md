@@ -10,3 +10,7 @@ jobiwobi login
 
 `bucket/jobiwobi.json` is generated for every CLI release by the JobiWobi release
 workflow. Don't edit it by hand: the next release overwrites it.
+
+## License
+
+The manifest files in this repository are licensed under the [MIT License](LICENSE). The software they install has its own license; see each project for its terms.
