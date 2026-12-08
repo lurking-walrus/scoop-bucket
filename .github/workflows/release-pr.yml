@@ -1,0 +1,62 @@
+name: Release PR
+
+# The JobiWobi CLI release (career-manager's cli-release.yml) pushes each new
+# manifest to a release/* branch here, not to main, so it goes through this
+# repository's CI like any other change and main can require that CI. This
+# workflow opens the pull request for that branch; auto-merge.yml then merges
+# it once the required checks pass.
+#
+# The pull request is opened with the org automation App token, because a pull
+# request opened with GITHUB_TOKEN starts no workflows: CI and auto-merge.yml
+# would never run on it. See lurking-walrus/infra#31, item 8.
+
+on:
+  push:
+    branches:
+      - "release/**"
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  open-pr:
+    name: Open the release pull request
+    # A push to a release/* branch takes write access, so this never runs for a
+    # fork. Public repository: GitHub-hosted runners only.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Mint an automation App token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AUTOMATION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
+
+      - name: Open the pull request unless one is already open
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          # Through env, never interpolated into `run:`.
+          BRANCH: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          open="$(gh api "repos/$REPO/pulls?state=open&head=$OWNER:$BRANCH" --jq length)"
+          if [ "$open" != "0" ]; then
+            echo "A pull request for $BRANCH is already open."
+            exit 0
+          fi
+          title="$(printf '%s\n' "${HEAD_MESSAGE:-}" | head -n 1)"
+          [ -n "$title" ] || title="Update from $BRANCH"
+          body="Opened by [Release PR]($RUN_URL) for \`$BRANCH\`, which the JobiWobi CLI release pushed. It merges on its own once CI passes."
+          gh api -X POST "repos/$REPO/pulls" -f title="$title" -f head="$BRANCH" -f base=main -f body="$body" --jq .html_url
