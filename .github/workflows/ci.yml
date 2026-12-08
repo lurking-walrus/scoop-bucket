@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # A required status check. Don't add a path filter or a job-level `if:`: a
+  # required check that never reports blocks every merge.
+  manifests:
+    name: Manifests (JSON, Scoop schema)
+    runs-on: ${{ fromJSON(vars.USE_SELF_HOSTED_RUNNER != 'false' && github.event.repository.private && '["self-hosted","Linux"]' || '["ubuntu-latest"]') }}
+    timeout-minutes: 5
+    env:
+      # Scoop's manifest schema, pinned to a commit and checked by hash.
+      SCOOP_SCHEMA_URL: https://raw.githubusercontent.com/ScoopInstaller/Scoop/fdd8f6a77e42e9650a53b0a6f033b92f263e6dc5/schema.json
+      SCOOP_SCHEMA_SHA256: 64ec829c70758d3fba2c8c168a5901a64408a6493efda25f172b0fe4505caac0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # No lockfile or pyproject to key a cache on.
+          enable-cache: false
+
+      - name: Fetch Scoop's manifest schema
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/scoop-schema.json" "$SCOOP_SCHEMA_URL"
+          echo "$SCOOP_SCHEMA_SHA256  $RUNNER_TEMP/scoop-schema.json" | sha256sum -c -
+
+      - name: Strict JSON and schema validation
+        run: uv run --no-project --with jsonschema==4.25.1 python .github/scripts/check_manifests.py "$RUNNER_TEMP/scoop-schema.json"
